@@ -1,7 +1,7 @@
 
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import {
   ArrowLeftIcon,
@@ -57,6 +57,11 @@ const estadoInicial = {
   fiscal_substituto: "",
   gestor_titular: "",
   gestor_substituto: "",
+
+  // IDs dos responsáveis
+  id_fiscal_titular: "",
+  id_gestor_titular: "",
+  id_gestor_substituto: "",
 
   // valores e orçamento
   valor_global: "",
@@ -216,15 +221,65 @@ export default function NovoContrato() {
     { descricao: "", valor_pago: "" },
   ]);
 
-  // Atualiza os campos do formulário
-  function handleChange(e: EventoCampo) {
-    const { name, value } = e.target;
+  const [fiscais, setFiscais] = useState<
+  { id_pessoa: number; nome: string }[]
+>([]);
 
-    setForm((anterior) => ({
+const [gestores, setGestores] = useState<
+  { id_pessoa: number; nome: string }[]
+>([]);
+
+useEffect(() => {
+  async function buscarResponsaveis() {
+    const { data: dadosFiscais, error: erroFiscais } = await supabase
+      .from("pessoa")
+      .select("id_pessoa, nome")
+      .eq("perfil", "fiscal");
+
+    const { data: dadosGestores, error: erroGestores } = await supabase
+      .from("pessoa")
+      .select("id_pessoa, nome")
+      .eq("perfil", "gestor");
+
+    if (erroFiscais || erroGestores) {
+      console.error("Erro ao buscar responsáveis:", erroFiscais || erroGestores);
+      return;
+    }
+
+    setFiscais(dadosFiscais || []);
+    setGestores(dadosGestores || []);
+  }
+
+  buscarResponsaveis();
+}, []);
+
+  function handleChange(e: EventoCampo) {
+  const { name, value } = e.target;
+
+  setForm((anterior) => {
+    const atualizado = {
       ...anterior,
       [name]: value,
-    }));
-  }
+    };
+
+    if (name === "id_fiscal_titular") {
+      atualizado.fiscal_titular =
+        fiscais.find((pessoa) => String(pessoa.id_pessoa) === value)?.nome || "";
+    }
+
+    if (name === "id_gestor_titular") {
+      atualizado.gestor_titular =
+        gestores.find((pessoa) => String(pessoa.id_pessoa) === value)?.nome || "";
+    }
+
+    if (name === "id_gestor_substituto") {
+      atualizado.gestor_substituto =
+        gestores.find((pessoa) => String(pessoa.id_pessoa) === value)?.nome || "";
+    }
+
+    return atualizado;
+  });
+}
 
   // Abre ou fecha os cartões
   function alternarCartao(id: IdCartao) {
@@ -400,11 +455,16 @@ async function handleSalvar() {
       link_pasta_gestao: textoOuNull(form.link_pasta_gestao),
       link_processo_eletronico: textoOuNull(form.link_processo_eletronico),
       link_pregao_srp: textoOuNull(form.link_pregao_srp),
+// Responsáveis pelo contrato
+    fiscal_titular: textoOuNull(form.fiscal_titular),
+    fiscal_substituto: textoOuNull(form.fiscal_substituto),
+    gestor_titular: textoOuNull(form.gestor_titular),
+    gestor_substituto: textoOuNull(form.gestor_substituto),
 
-      fiscal_titular: textoOuNull(form.fiscal_titular),
-      fiscal_substituto: textoOuNull(form.fiscal_substituto),
-      gestor_titular: textoOuNull(form.gestor_titular),
-      gestor_substituto: textoOuNull(form.gestor_substituto),
+    // IDs dos responsáveis
+    id_fiscal_titular: numeroOuNull(form.id_fiscal_titular),
+    id_gestor_titular: numeroOuNull(form.id_gestor_titular),
+    id_gestor_substituto: numeroOuNull(form.id_gestor_substituto),
 
       valor_global: numeroOuNull(form.valor_global),
       valor_mensal: numeroOuNull(form.valor_mensal),
@@ -649,12 +709,49 @@ async function handleSalvar() {
           {...cartao("fiscalizacao")}
         >
           <div className={styles.grupoCampos}>
-            <Campo label="Fiscal Titular" {...campo("fiscal_titular")} />
-            <Campo label="Fiscal Substituto" {...campo("fiscal_substituto")} />
-            <Campo label="Gestor Titular" {...campo("gestor_titular")} />
-            <Campo label="Gestor Substituto" {...campo("gestor_substituto")} />
+            <Campo
+              label="Fiscal Titular"
+              {...campo("id_fiscal_titular")}
+              opcoes={[
+                { valor: "", texto: "Selecione um fiscal" },
+                ...fiscais.map((pessoa) => ({
+                  valor: String(pessoa.id_pessoa),
+                  texto: pessoa.nome,
+                })),
+              ]}
+            />
+
+            <Campo
+              label="Fiscal Substituto"
+              {...campo("fiscal_substituto")}
+            />
+
+            <Campo
+              label="Gestor Titular"
+              {...campo("id_gestor_titular")}
+              opcoes={[
+                { valor: "", texto: "Selecione um gestor" },
+                ...gestores.map((pessoa) => ({
+                  valor: String(pessoa.id_pessoa),
+                  texto: pessoa.nome,
+                })),
+              ]}
+            />
+
+            <Campo
+              label="Gestor Substituto"
+              {...campo("id_gestor_substituto")}
+              opcoes={[
+                { valor: "", texto: "Selecione um gestor" },
+                ...gestores.map((pessoa) => ({
+                  valor: String(pessoa.id_pessoa),
+                  texto: pessoa.nome,
+                })),
+              ]}
+            />
           </div>
         </Cartao>
+
 
         {/* VALORES E ORÇAMENTO */}
         <Cartao
