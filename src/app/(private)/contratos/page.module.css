@@ -129,7 +129,6 @@
     min-width: 190px;
     align-self: stretch;
 }
-
 /* Botão que abre o menu */
 
 .botaoFiltro {
@@ -380,7 +379,7 @@
     background-color: #004d3e;
 }
 
-
+/* Telas menores e tablets */
 @media (max-width: 900px) {
     .cartaoFiltros {
         flex-wrap: wrap;
@@ -392,11 +391,12 @@
     }
 
     .containerSelecaoFiltro {
-        flex: 1 1 100%;
+        flex: 1 1 calc(50% - 8px);
         min-width: 0;
     }
 }
 
+/* Celulares */
 @media (max-width: 600px) {
     .containerPrincipal {
         padding: 24px 16px;
@@ -423,11 +423,68 @@
     }
 
     .containerSelecaoFiltro {
+        flex: 1 1 100%;
         width: 100%;
+        min-width: 0;
     }
 
     .datasContrato {
         flex-direction: column;
         gap: 8px;
     }
+}
+
+.botaoInativar {
+    display: block;
+    width: 100%;
+    box-sizing: border-box;
+    margin-top: 10px;
+    padding: 10px;
+    background-color: #ffffff;
+    color: #b54747;
+    border: 1px solid #d9a0a0;
+    border-radius: 6px;
+    font-family: inherit;
+    font-size: 0.95rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background-color 0.2s;
+}
+
+.botaoInativar:hover {
+    background-color: #fff3f3;
+}
+
+.botaoInativar:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+}
+
+.pontoInativo {
+    background: #858585;
+}
+.botaoAtivar {
+    display: block;
+    width: 100%;
+    box-sizing: border-box;
+    margin-top: 10px;
+    padding: 10px;
+    background-color: #ffffff;
+    color: #16805d;
+    border: 1px solid #8bc5ad;
+    border-radius: 6px;
+    font-family: inherit;
+    font-size: 0.95rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background-color 0.2s;
+}
+
+.botaoAtivar:hover {
+    background-color: #effaf4;
+}
+
+.botaoAtivar:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
 }
