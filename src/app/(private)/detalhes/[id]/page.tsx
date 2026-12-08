@@ -1,6 +1,5 @@
 "use client";
-
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import {
   ArrowLeftIcon,
@@ -129,6 +128,7 @@ interface PropsPagina {
   params: Promise<{ id: string }>;
 }
 
+
 type CampoProps = {
   label: string;
   value: string | number | boolean | null | undefined;
@@ -148,33 +148,105 @@ function Campo({
 }: CampoProps) {
   const valor = value == null ? "" : String(value);
 
+  const [aberto, setAberto] = useState(false);
+  const referencia = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    function fecharAoClicarFora(event: MouseEvent) {
+      if (
+        referencia.current &&
+        !referencia.current.contains(event.target as Node)
+      ) {
+        setAberto(false);
+      }
+    }
+
+    document.addEventListener("mousedown", fecharAoClicarFora);
+
+    return () => {
+      document.removeEventListener("mousedown", fecharAoClicarFora);
+    };
+  }, []);
+
+  if (options) {
+    const opcaoSelecionada = options.find(
+      (option) => option.value === valor
+    );
+
+    return (
+      <div className={styles.campo}>
+        <label>{label}</label>
+
+        <div
+          className={styles.selecaoPersonalizada}
+          ref={referencia}
+        >
+          <button
+            type="button"
+            className={`${styles.botaoSelecao} ${
+              aberto ? styles.selecaoAberta : ""
+            }`}
+            onClick={() => setAberto((atual) => !atual)}
+            disabled={disabled}
+            aria-haspopup="listbox"
+            aria-expanded={aberto}
+          >
+            <span>
+              {opcaoSelecionada?.label || "Selecione uma opção"}
+            </span>
+
+            <span
+              className={`${styles.setaSelecao} ${
+                aberto ? styles.setaAberta : ""
+              }`}
+            />
+          </button>
+
+          {aberto && (
+            <div
+              className={styles.listaOpcoes}
+              role="listbox"
+            >
+              {options.map((option) => (
+                <button
+                  key={option.value}
+                  type="button"
+                  role="option"
+                  aria-selected={option.value === valor}
+                  className={`${styles.opcaoSelecao} ${
+                    option.value === valor
+                      ? styles.opcaoSelecionada
+                      : ""
+                  }`}
+                  onClick={() => {
+                    onChange?.(option.value);
+                    setAberto(false);
+                  }}
+                >
+                  {option.label}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className={styles.campo}>
       <label>{label}</label>
 
-      {options ? (
-        <select
-          value={valor}
-          onChange={(event) => onChange?.(event.target.value)}
-          disabled={disabled}
-        >
-          {options.map((option) => (
-            <option key={option.value} value={option.value}>
-              {option.label}
-            </option>
-          ))}
-        </select>
-      ) : (
-        <input
-          type={type}
-          value={valor}
-          onChange={(event) => onChange?.(event.target.value)}
-          disabled={disabled}
-        />
-      )}
+      <input
+        type={type}
+        value={valor}
+        onChange={(event) => onChange?.(event.target.value)}
+        disabled={disabled}
+      />
     </div>
   );
 }
+
 
 function Cartao({
   titulo,
