@@ -2,59 +2,75 @@
 import { createClient } from "@supabase/supabase-js";
 import { NextResponse } from "next/server";
 
-export async function GET(req: Request) {
-  try {
-    const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!;
-    const publicKey = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!;
-    const secretKey = process.env.SUPABASE_SECRET_KEY!;
+async function verificarGestor(req: Request) {
+  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!;
+  const publicKey = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!;
+  const secretKey = process.env.SUPABASE_SECRET_KEY!;
 
-    const token = req.headers.get("Authorization")?.replace("Bearer ", "");
+  const token = req.headers
+    .get("Authorization")
+    ?.replace("Bearer ", "");
 
-    if (!token) {
-      return NextResponse.json(
+  if (!token) {
+    return {
+      erro: NextResponse.json(
         { erro: "Usuário não autenticado." },
         { status: 401 }
-      );
-    }
+      ),
+    };
+  }
 
-    const supabaseAuth = createClient(supabaseUrl, publicKey);
+  const supabaseAuth = createClient(supabaseUrl, publicKey);
 
-    const { data: autenticado, error: erroAuth } =
-      await supabaseAuth.auth.getUser(token);
+  const { data: autenticado, error: erroAuth } =
+    await supabaseAuth.auth.getUser(token);
 
-    if (erroAuth || !autenticado.user) {
-      return NextResponse.json(
+  if (erroAuth || !autenticado.user) {
+    return {
+      erro: NextResponse.json(
         { erro: "Sessão inválida." },
         { status: 401 }
-      );
-    }
+      ),
+    };
+  }
 
-    const supabaseAdmin = createClient(supabaseUrl, secretKey, {
-      auth: {
-        autoRefreshToken: false,
-        persistSession: false,
-      },
-    });
+  const supabaseAdmin = createClient(supabaseUrl, secretKey, {
+    auth: {
+      autoRefreshToken: false,
+      persistSession: false,
+    },
+  });
 
-    const { data: gestor, error: erroGestor } = await supabaseAdmin
-      .from("pessoa")
-      .select("perfil")
-      .eq("id_auth", autenticado.user.id)
-      .single();
+  const { data: gestor, error: erroGestor } = await supabaseAdmin
+    .from("pessoa")
+    .select("perfil, ativo")
+    .eq("id_auth", autenticado.user.id)
+    .single();
 
-    const perfil = gestor?.perfil?.trim().toLowerCase();
+  const perfil = gestor?.perfil?.trim().toLowerCase();
 
-    if (erroGestor || perfil !== "gestor") {
-    return NextResponse.json(
-        { erro: "Apenas gestores podem visualizar os fiscais." },
+  if (erroGestor || perfil !== "gestor" || gestor.ativo !== true) {
+    return {
+      erro: NextResponse.json(
+        { erro: "Apenas gestores ativos podem realizar esta ação." },
         { status: 403 }
-    );
-    }
+      ),
+    };
+  }
 
-    const { data: usuarios, error } = await supabaseAdmin
+  return { supabaseAdmin };
+}
+
+export async function GET(req: Request) {
+  try {
+    const resultado = await verificarGestor(req);
+
+    if ("erro" in resultado) return resultado.erro;
+
+    const { data: usuarios, error } = await resultado.supabaseAdmin
       .from("pessoa")
-      .select("id_pessoa, nome, email")
-      .eq("perfil", "fiscal")
+      .select("id_pessoa, nome, email, perfil, ativo")
+      .in("perfil", ["fiscal", "diretor"])
       .order("nome");
 
     if (error) {
@@ -75,57 +91,26 @@ export async function GET(req: Request) {
 
 export async function POST(req: Request) {
   try {
-    const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!;
-    const publicKey = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!;
-    const secretKey = process.env.SUPABASE_SECRET_KEY!;
+    const resultado = await verificarGestor(req);
 
-    // Verifica quem está realizando a solicitação
-    const token = req.headers.get("Authorization")?.replace("Bearer ", "");
+    if ("erro" in resultado) return resultado.erro;
 
-    if (!token) {
-      return NextResponse.json(
-        { erro: "Usuário não autenticado." },
-        { status: 401 }
-      );
-    }
+    const { nome, email, senha, perfil } = await req.json();
 
-    const supabaseAuth = createClient(supabaseUrl, publicKey);
-
-    const { data: autenticado, error: erroAuth } =
-      await supabaseAuth.auth.getUser(token);
-
-    if (erroAuth || !autenticado.user) {
-      return NextResponse.json(
-        { erro: "Sessão inválida." },
-        { status: 401 }
-      );
-    }
-
-    // Cliente administrativo, utilizado somente no servidor
-    const supabaseAdmin = createClient(supabaseUrl, secretKey, {
-      auth: {
-        autoRefreshToken: false,
-        persistSession: false,
-      },
-    });
-
-    // Verifica se o usuário que está cadastrando é gestor
-    const { data: gestor, error: erroGestor } = await supabaseAdmin
-      .from("pessoa")
-      .select("perfil")
-      .eq("id_auth", autenticado.user.id)
-      .single();
-
-    const perfil = gestor?.perfil?.trim().toLowerCase();
-
-    if (erroGestor || perfil !== "gestor") {
-      return NextResponse.json(
-        { erro: "Apenas gestores podem cadastrar fiscais." },
-        { status: 403 }
-      );
-    }
-
-    const { nome, email, senha } = await req.json();
+    if (
+  typeof nome !== "string" ||
+  typeof email !== "string" ||
+  typeof senha !== "string" ||
+  !nome.trim() ||
+  !email.trim() ||
+  senha.length < 6 ||
+  !["fiscal", "diretor"].includes(perfil)
+) {
+  return NextResponse.json(
+    { erro: "Dados inválidos para cadastro." },
+    { status: 400 }
+  );
+}
 
     if (
       typeof nome !== "string" ||
@@ -141,9 +126,8 @@ export async function POST(req: Request) {
       );
     }
 
-    // Cria a conta de autenticação
     const { data: novoAuth, error: erroCadastro } =
-      await supabaseAdmin.auth.admin.createUser({
+      await resultado.supabaseAdmin.auth.admin.createUser({
         email: email.trim(),
         password: senha,
       });
@@ -155,19 +139,19 @@ export async function POST(req: Request) {
       );
     }
 
-    // Registra os dados na tabela pessoa
-    const { error: erroPessoa } = await supabaseAdmin
+    const { error: erroPessoa } = await resultado.supabaseAdmin
       .from("pessoa")
       .insert({
         nome: nome.trim(),
         email: email.trim(),
-        perfil: "fiscal",
+        perfil,
         id_auth: novoAuth.user.id,
       });
 
     if (erroPessoa) {
-      // Remove a conta de autenticação se o cadastro da pessoa falhar
-      await supabaseAdmin.auth.admin.deleteUser(novoAuth.user.id);
+      await resultado.supabaseAdmin.auth.admin.deleteUser(
+        novoAuth.user.id
+      );
 
       return NextResponse.json(
         { erro: erroPessoa.message },
@@ -182,6 +166,60 @@ export async function POST(req: Request) {
   } catch {
     return NextResponse.json(
       { erro: "Erro interno ao cadastrar usuário." },
+      { status: 500 }
+    );
+  }
+}
+
+export async function PATCH(req: Request) {
+  try {
+    const resultado = await verificarGestor(req);
+
+    if ("erro" in resultado) return resultado.erro;
+
+    const { id_pessoa, ativo } = await req.json();
+
+    if (
+      !Number.isInteger(id_pessoa) ||
+      typeof ativo !== "boolean"
+    ) {
+      return NextResponse.json(
+        { erro: "Dados inválidos para alteração." },
+        { status: 400 }
+      );
+    }
+
+    const { data: usuario, error } = await resultado.supabaseAdmin
+      .from("pessoa")
+      .update({ ativo })
+      .eq("id_pessoa", id_pessoa)
+      .in("perfil", ["fiscal", "diretor"])
+      .select("id_pessoa, nome, email, perfil, ativo")
+      .maybeSingle();
+
+    if (error) {
+      return NextResponse.json(
+        { erro: error.message },
+        { status: 400 }
+      );
+    }
+
+    if (!usuario) {
+      return NextResponse.json(
+        { erro: "Usuário não encontrado ou perfil não permitido." },
+        { status: 404 }
+      );
+    }
+
+    return NextResponse.json({
+      mensagem: ativo
+        ? "Usuário ativado com sucesso!"
+        : "Usuário inativado com sucesso!",
+      usuario,
+    });
+  } catch {
+    return NextResponse.json(
+      { erro: "Erro interno ao alterar usuário." },
       { status: 500 }
     );
   }

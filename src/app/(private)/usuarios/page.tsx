@@ -1,7 +1,6 @@
 
 "use client";
-
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import {
   UserCircle,
   MagnifyingGlass,
@@ -15,76 +14,115 @@ interface Usuario {
   id_pessoa: number;
   nome: string;
   email: string;
+  perfil: "fiscal" | "diretor";
+  ativo: boolean;
 }
 
 export default function PaginaUsuarios() {
   const [usuarios, setUsuarios] = useState<Usuario[]>([]);
   const [carregando, setCarregando] = useState(true);
   const [erro, setErro] = useState("");
-
+  const [alterandoId, setAlterandoId] = useState<number | null>(null);
+  const [perfil, setPerfil] = useState<"fiscal" | "diretor">("fiscal");
   const [busca, setBusca] = useState("");
   const [modalAberto, setModalAberto] = useState(false);
   const [nome, setNome] = useState("");
   const [email, setEmail] = useState("");
   const [senha, setSenha] = useState("");
 
+
+function SelecaoPerfil({
+  perfil,
+  setPerfil,
+}: {
+  perfil: "fiscal" | "diretor";
+  setPerfil: (perfil: "fiscal" | "diretor") => void;
+}) {
+  const [aberto, setAberto] = useState(false);
+  const referencia = useRef<HTMLDivElement>(null);
+
+  const opcoes = [
+    { value: "fiscal", label: "Fiscal" },
+    { value: "diretor", label: "Diretor Geral" },
+  ];
+
   useEffect(() => {
-    async function buscarUsuarios() {
-      try {
-        setCarregando(true);
-        setErro("");
-
-        const { data: sessao } = await supabase.auth.getSession();
-
-        const token = sessao.session?.access_token;
-
-        if (!token) {
-          setErro("Você precisa estar autenticado.");
-          return;
-        }
-
-        const resposta = await fetch("/api/usuarios", {
-          method: "GET",
-          headers: {
-            Authorization: `Bearer ${token}`,
-          },
-        });
-
-        const dados = await resposta.json();
-
-        if (!resposta.ok) {
-          throw new Error(dados.erro || "Erro ao buscar usuários.");
-        }
-
-        setUsuarios(dados);
-      } catch (error) {
-        setErro(
-          error instanceof Error
-            ? error.message
-            : "Erro ao buscar usuários."
-        );
-      } finally {
-        setCarregando(false);
+    function fecharAoClicarFora(event: MouseEvent) {
+      if (
+        referencia.current &&
+        !referencia.current.contains(event.target as Node)
+      ) {
+        setAberto(false);
       }
     }
 
-    buscarUsuarios();
+    document.addEventListener("mousedown", fecharAoClicarFora);
+
+    return () => {
+      document.removeEventListener("mousedown", fecharAoClicarFora);
+    };
   }, []);
 
-  const usuariosFiltrados = usuarios.filter((usuario) =>
-    `${usuario.nome} ${usuario.email}`
-      .toLowerCase()
-      .includes(busca.toLowerCase())
+  const opcaoSelecionada = opcoes.find(
+    (opcao) => opcao.value === perfil
   );
 
-  
-async function cadastrarUsuario(e: React.FormEvent<HTMLFormElement>) {
-  e.preventDefault();
+  return (
+    <div className={estilos.campoFormulario}>
+      <label>Perfil do usuário</label>
 
-  try {
-    setErro("");
+      <div
+        className={estilos.selecaoPersonalizada}
+        ref={referencia}
+      >
+        <button
+          type="button"
+          className={`${estilos.botaoSelecao} ${
+            aberto ? estilos.selecaoAberta : ""
+          }`}
+          onClick={() => setAberto((atual) => !atual)}
+          aria-haspopup="listbox"
+          aria-expanded={aberto}
+        >
+          <span>{opcaoSelecionada?.label}</span>
 
-    // Obtém o token da sessão atual
+          <span
+            className={`${estilos.setaSelecao} ${
+              aberto ? estilos.setaAberta : ""
+            }`}
+          />
+        </button>
+
+        {aberto && (
+          <div className={estilos.listaOpcoes} role="listbox">
+            {opcoes.map((opcao) => (
+              <button
+                key={opcao.value}
+                type="button"
+                role="option"
+                aria-selected={opcao.value === perfil}
+                className={`${estilos.opcaoSelecao} ${
+                  opcao.value === perfil
+                    ? estilos.opcaoSelecionada
+                    : ""
+                }`}
+                onClick={() => {
+                  setPerfil(opcao.value as "fiscal" | "diretor");
+                  setAberto(false);
+                }}
+              >
+                {opcao.label}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+
+  async function obterToken() {
     const { data: sessao } = await supabase.auth.getSession();
     const token = sessao.session?.access_token;
 
@@ -92,59 +130,152 @@ async function cadastrarUsuario(e: React.FormEvent<HTMLFormElement>) {
       throw new Error("Você precisa estar autenticado.");
     }
 
-    // Envia os dados para a API
-    const resposta = await fetch("/api/usuarios", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${token}`,
-      },
-      body: JSON.stringify({
-        nome,
-        email,
-        senha,
-      }),
-    });
+    return token;
+  }
 
-    const dados = await resposta.json();
+  async function buscarUsuarios() {
+    try {
+      setCarregando(true);
+      setErro("");
 
-    if (!resposta.ok) {
-      throw new Error(dados.erro || "Erro ao cadastrar usuário.");
+      const token = await obterToken();
+
+      const resposta = await fetch("/api/usuarios", {
+        method: "GET",
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      });
+
+      const dados = await resposta.json();
+
+      if (!resposta.ok) {
+        throw new Error(dados.erro || "Erro ao buscar usuários.");
+      }
+
+      setUsuarios(dados);
+    } catch (error) {
+      setErro(
+        error instanceof Error
+          ? error.message
+          : "Erro ao buscar usuários."
+      );
+    } finally {
+      setCarregando(false);
     }
+  }
 
-    // Atualiza a listagem buscando os dados do banco
-    const respostaLista = await fetch("/api/usuarios", {
-      method: "GET",
-      headers: {
-        Authorization: `Bearer ${token}`,
-      },
-    });
+  useEffect(() => {
+    buscarUsuarios();
+  }, []);
 
-    const usuariosAtualizados = await respostaLista.json();
+  const usuariosFiltrados = usuarios.filter((usuario) =>
+    `${usuario.nome} ${usuario.email} ${usuario.perfil}`
+      .toLowerCase()
+      .includes(busca.toLowerCase())
+  );
 
-    if (!respostaLista.ok) {
-      throw new Error(
-        usuariosAtualizados.erro || "Usuário cadastrado, mas não foi possível atualizar a lista."
+
+
+  async function cadastrarUsuario(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+
+    try {
+      setErro("");
+
+      const token = await obterToken();
+
+      const resposta = await fetch("/api/usuarios", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          nome,
+          email,
+          senha,
+          perfil,
+        }),
+      });
+
+      const dados = await resposta.json();
+
+      if (!resposta.ok) {
+        throw new Error(dados.erro || "Erro ao cadastrar usuário.");
+      }
+
+      setNome("");
+      setEmail("");
+      setSenha("");
+      setModalAberto(false);
+      setPerfil("fiscal");
+
+
+      await buscarUsuarios();
+    } catch (error) {
+      setErro(
+        error instanceof Error
+          ? error.message
+          : "Erro ao cadastrar usuário."
       );
     }
-
-    setUsuarios(usuariosAtualizados);
-
-    // Limpa os campos e fecha o modal
-    setNome("");
-    setEmail("");
-    setSenha("");
-    setModalAberto(false);
-
-  } catch (error) {
-    setErro(
-      error instanceof Error
-        ? error.message
-        : "Erro ao cadastrar usuário."
-    );
   }
-}
 
+  async function alterarSituacao(usuario: Usuario) {
+    const novaSituacao = !usuario.ativo;
+
+    const confirmacao = window.confirm(
+      novaSituacao
+        ? `Deseja realmente ativar o usuário ${usuario.nome}?`
+        : `Deseja realmente inativar o usuário ${usuario.nome}?`
+    );
+
+    if (!confirmacao) return;
+
+    try {
+      setErro("");
+      setAlterandoId(usuario.id_pessoa);
+
+      const token = await obterToken();
+
+      const resposta = await fetch("/api/usuarios", {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          id_pessoa: usuario.id_pessoa,
+          ativo: novaSituacao,
+        }),
+      });
+
+      const dados = await resposta.json();
+
+      if (!resposta.ok) {
+        throw new Error(
+          dados.erro || "Erro ao alterar situação do usuário."
+        );
+      }
+
+      setUsuarios((listaAtual) =>
+        listaAtual.map((item) =>
+          item.id_pessoa === usuario.id_pessoa
+            ? { ...item, ativo: novaSituacao }
+            : item
+        )
+      );
+    } catch (error) {
+      setErro(
+        error instanceof Error
+          ? error.message
+          : "Erro ao alterar situação do usuário."
+      );
+    } finally {
+      setAlterandoId(null);
+    }
+  }
 
   return (
     <main className={estilos.containerPrincipal}>
@@ -152,8 +283,8 @@ async function cadastrarUsuario(e: React.FormEvent<HTMLFormElement>) {
         <div>
           <h2 className={estilos.tituloPagina}>Usuários</h2>
           <p className={estilos.subtitulo}>
-            Gerencie os fiscais cadastrados e registre novos usuários
-            para acesso ao aplicativo mobile.
+            Gerencie os fiscais e diretores cadastrados para acesso ao
+            aplicativo mobile.
           </p>
         </div>
 
@@ -162,7 +293,7 @@ async function cadastrarUsuario(e: React.FormEvent<HTMLFormElement>) {
           onClick={() => setModalAberto(true)}
         >
           <UserPlus size={20} weight="bold" />
-          Cadastrar fiscal
+          Cadastrar fiscal ou diretor
         </button>
       </div>
 
@@ -170,7 +301,7 @@ async function cadastrarUsuario(e: React.FormEvent<HTMLFormElement>) {
         <div className={estilos.topoLista}>
           <div>
             <h3 className={estilos.tituloLista}>
-              Fiscais cadastrados
+              Usuários cadastrados
             </h3>
             <p className={estilos.descricaoLista}>
               {usuarios.length} usuários registrados
@@ -189,18 +320,23 @@ async function cadastrarUsuario(e: React.FormEvent<HTMLFormElement>) {
         </div>
 
         <div className={estilos.tabelaContainer}>
-
           {erro && (
-            <p style={{ color: "red" }}>{erro}</p>
+            <p style={{ color: "red", marginBottom: "12px" }}>
+              {erro}
+            </p>
           )}
 
-          {!erro && (
+          {carregando ? (
+            <p>Carregando usuários...</p>
+          ) : (
             <>
               <table className={estilos.tabela}>
                 <thead>
                   <tr>
                     <th>Usuário</th>
                     <th>E-mail</th>
+                    <th>Perfil</th>
+                    <th>Situação</th>
                     <th className={estilos.colunaAcao}>Ações</th>
                   </tr>
                 </thead>
@@ -215,17 +351,61 @@ async function cadastrarUsuario(e: React.FormEvent<HTMLFormElement>) {
                             weight="regular"
                             className={estilos.iconeUsuario}
                           />
-
                           <span>{usuario.nome}</span>
                         </div>
                       </td>
 
                       <td>{usuario.email}</td>
 
-                      <td className={estilos.colunaAcao}>
-                        <span className={estilos.acoesIndisponiveis}>
-                          —
+                      <td>
+                        {usuario.perfil === "diretor"
+                          ? "Diretor Geral"
+                          : "Fiscal"}
+                      </td>
+
+                      <td>
+                        <span
+                          style={{
+                            color: usuario.ativo ? "#16834A" : "#C0392B",
+                            fontWeight: 600,
+                          }}
+                        >
+                          {usuario.ativo ? "Ativo" : "Inativo"}
                         </span>
+                      </td>
+
+                      <td className={estilos.colunaAcao}>
+                        <button
+                          type="button"
+                          disabled={alterandoId === usuario.id_pessoa}
+                          onClick={() => alterarSituacao(usuario)}
+                          style={{
+                            border: "none",
+                            borderRadius: "6px",
+                            padding: "8px 12px",
+                            cursor:
+                              alterandoId === usuario.id_pessoa
+                                ? "not-allowed"
+                                : "pointer",
+                            opacity:
+                              alterandoId === usuario.id_pessoa
+                                ? 0.6
+                                : 1,
+                            background: usuario.ativo
+                              ? "#FCE8E6"
+                              : "#E3F4E9",
+                            color: usuario.ativo
+                              ? "#B42318"
+                              : "#16834A",
+                            fontWeight: 600,
+                          }}
+                        >
+                          {alterandoId === usuario.id_pessoa
+                            ? "Aguarde..."
+                            : usuario.ativo
+                              ? "Inativar"
+                              : "Ativar"}
+                        </button>
                       </td>
                     </tr>
                   ))}
@@ -248,7 +428,7 @@ async function cadastrarUsuario(e: React.FormEvent<HTMLFormElement>) {
           <div className={estilos.modal}>
             <div className={estilos.cabecalhoModal}>
               <div>
-                <h3>Cadastrar fiscal</h3>
+                <h3>Cadastrar fiscal ou diretor</h3>
                 <p>Preencha os dados do novo usuário.</p>
               </div>
 
@@ -289,6 +469,11 @@ async function cadastrarUsuario(e: React.FormEvent<HTMLFormElement>) {
                 />
               </div>
 
+                <SelecaoPerfil
+                  perfil={perfil}
+                  setPerfil={setPerfil}
+                />
+
               <div className={estilos.campoFormulario}>
                 <label htmlFor="senha">Senha</label>
                 <input
@@ -315,7 +500,7 @@ async function cadastrarUsuario(e: React.FormEvent<HTMLFormElement>) {
                   type="submit"
                   className={estilos.botaoSalvar}
                 >
-                  Cadastrar fiscal
+                  Cadastrar
                 </button>
               </div>
             </form>

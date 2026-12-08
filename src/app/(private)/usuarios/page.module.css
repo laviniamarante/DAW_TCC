@@ -269,6 +269,7 @@
   color: #999;
 }
 
+
 .botoesModal {
   display: flex;
   justify-content: flex-end;
@@ -359,5 +360,85 @@
   .botaoSalvar {
     width: 100%;
   }
+}
+
+
+.selecaoPersonalizada {
+  position: relative;
+  width: 100%;
+}
+
+.botaoSelecao {
+  width: 100%;
+  height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 12px;
+  background-color: white;
+  border: 1px solid #ddd;
+  border-radius: 8px;
+  color: #333;
+  font-size: 14px;
+  cursor: pointer;
+  transition: 0.2s;
+}
+
+.botaoSelecao:hover,
+.selecaoAberta {
+  border-color: #006652;
+}
+
+.setaSelecao {
+  width: 8px;
+  height: 8px;
+  border-right: 2px solid #006652;
+  border-bottom: 2px solid #006652;
+  transform: rotate(45deg);
+  transition: transform 0.2s;
+  margin-top: -4px;
+}
+
+.setaAberta {
+  transform: rotate(225deg);
+  margin-top: 4px;
+}
+
+.listaOpcoes {
+  position: absolute;
+  top: calc(100% + 5px);
+  left: 0;
+  width: 100%;
+  background-color: white;
+  border: 1px solid #e2e8e6;
+  border-radius: 8px;
+  box-shadow: 0 5px 15px rgba(0, 0, 0, 0.10);
+  padding: 5px;
+  z-index: 1100;
+}
+
+.opcaoSelecao {
+  display: block;
+  width: 100%;
+  padding: 11px 12px;
+  text-align: left;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: #333;
+  font-size: 14px;
+  cursor: pointer;
+  transition: 0.2s;
+}
+
+.opcaoSelecao:hover {
+  background-color: #edf6f3;
+  color: #006652;
+}
+
+.opcaoSelecionada {
+  background-color: #e5f1ed;
+  color: #006652;
+  font-weight: 600;
 }
 
