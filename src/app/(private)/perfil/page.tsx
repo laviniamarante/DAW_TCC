@@ -9,6 +9,7 @@ import {
   X,
 } from "@phosphor-icons/react";
 import estilos from "./page.module.css";
+import { REGRAS_SENHA, validarSenha } from "@/lib/validarSenha";
 
 export default function PaginaPerfil() {
   const [nome, setNome] = useState("Administrador");
@@ -40,6 +41,12 @@ export default function PaginaPerfil() {
 
     if (novaSenha !== confirmarSenha) {
       alert("As senhas não coincidem.");
+      return;
+    }
+    
+    const pendencias = validarSenha(novaSenha);
+    if (pendencias.length > 0) {
+      alert(`A nova senha não atende à política: ${pendencias.join(", ")}.`);
       return;
     }
 
@@ -146,9 +153,7 @@ export default function PaginaPerfil() {
 
         <div className={estilos.textoSenha}>
           <h3>Segurança da conta</h3>
-          <p>
-            Mantenha sua conta segura alterando sua senha periodicamente.
-          </p>
+          <p>Mantenha sua conta segura alterando sua senha periodicamente.</p>
         </div>
 
         <button
@@ -165,10 +170,7 @@ export default function PaginaPerfil() {
           className={estilos.overlayModal}
           onClick={() => setModalSenha(false)}
         >
-          <div
-            className={estilos.modal}
-            onClick={(e) => e.stopPropagation()}
-          >
+          <div className={estilos.modal} onClick={(e) => e.stopPropagation()}>
             <div className={estilos.cabecalhoModal}>
               <div>
                 <h3>Alterar senha</h3>
@@ -201,9 +203,28 @@ export default function PaginaPerfil() {
                   type="password"
                   value={novaSenha}
                   onChange={(e) => setNovaSenha(e.target.value)}
-                  minLength={6}
+                  minLength={12}
                   required
                 />
+                <ul
+                  style={{
+                    listStyle: "none",
+                    padding: 0,
+                    margin: "8px 0 0",
+                    fontSize: "0.85rem",
+                  }}
+                >
+                  {REGRAS_SENHA.map((regra) => (
+                    <li
+                      key={regra.texto}
+                      style={{
+                        color: regra.valida(novaSenha) ? "#16834A" : "#888",
+                      }}
+                    >
+                      {regra.valida(novaSenha) ? "✓" : "○"} {regra.texto}
+                    </li>
+                  ))}
+                </ul>
               </div>
 
               <div className={estilos.campo}>
@@ -226,10 +247,7 @@ export default function PaginaPerfil() {
                   Cancelar
                 </button>
 
-                <button
-                  type="submit"
-                  className={estilos.botaoSalvar}
-                >
+                <button type="submit" className={estilos.botaoSalvar}>
                   Alterar senha
                 </button>
               </div>

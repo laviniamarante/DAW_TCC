@@ -240,6 +240,7 @@ function Campo({
       <input
         type={type}
         value={valor}
+        maxLength={500}
         onChange={(event) => onChange?.(event.target.value)}
         disabled={disabled}
       />
@@ -602,6 +603,17 @@ async function buscarDados() {
     setMensagem("");
 
     try {
+      const linkValido = (valor: string | null) =>
+        !valor || valor.trim() === "" || /^https?:\/\//i.test(valor.trim());
+
+      if (
+        !linkValido(contrato.link_pasta_gestao) ||
+        !linkValido(contrato.link_processo_eletronico) ||
+        !linkValido(contrato.link_pregao_srp)
+      ) {
+        setMensagem("Os links devem começar com http:// ou https://.");
+        return;
+      }
       // Atualiza os dados da empresa vinculada ao contrato.
       if (contrato.empresa) {
         const { error } = await supabase
@@ -644,7 +656,9 @@ async function buscarDados() {
         prazo_restante: numeroOuNull(contrato.prazo_restante),
         data_celebracao: textoOuNull(contrato.data_celebracao),
         representante_legal: textoOuNull(contrato.representante_legal),
-        numero_processo_celebracao: textoOuNull(contrato.numero_processo_celebracao),
+        numero_processo_celebracao: textoOuNull(
+          contrato.numero_processo_celebracao,
+        ),
         nota_empenho: textoOuNull(contrato.nota_empenho),
         portaria_fiscalizacao: textoOuNull(contrato.portaria_fiscalizacao),
         fiscal_substituto: textoOuNull(contrato.fiscal_substituto),
@@ -662,7 +676,9 @@ async function buscarDados() {
         valor_mensal: numeroOuNull(contrato.valor_mensal),
         cpf_representante: textoOuNull(contrato.cpf_representante),
         conta_vinculada: textoOuNull(contrato.conta_vinculada),
-        link_processo_eletronico: textoOuNull(contrato.link_processo_eletronico),
+        link_processo_eletronico: textoOuNull(
+          contrato.link_processo_eletronico,
+        ),
         gestor_titular: textoOuNull(contrato.gestor_titular),
         plano_interno: textoOuNull(contrato.plano_interno),
         rg_representante: textoOuNull(contrato.rg_representante),
@@ -713,7 +729,7 @@ async function buscarDados() {
 
       // Atualiza a situação exibida localmente após o salvamento.
       const situacaoSelecionada = situacoes.find(
-        (item) => item.id_situacao_contrato === contrato.id_situacao_contrato
+        (item) => item.id_situacao_contrato === contrato.id_situacao_contrato,
       );
 
       setContrato((atual) =>
@@ -724,16 +740,14 @@ async function buscarDados() {
                 ? { situacao: situacaoSelecionada.situacao }
                 : null,
             }
-          : atual
+          : atual,
       );
 
       setMensagem("Alterações salvas com sucesso!");
-    } catch (erro) {
-      console.error("Erro ao salvar alterações:", erro);
+    } catch {
+      console.error("Falha ao salvar as alterações do contrato.");
       setMensagem(
-        erro instanceof Error
-          ? `Não foi possível salvar: ${erro.message}`
-          : "Não foi possível salvar as alterações."
+        "Não foi possível salvar as alterações. Verifique os dados informados e tente novamente.",
       );
     } finally {
       setSalvando(false);

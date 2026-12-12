@@ -136,12 +136,7 @@ function Campo({
       <label htmlFor={name}>{label}</label>
 
       {opcoes ? (
-        <select
-          id={name}
-          name={name}
-          value={value}
-          onChange={onChange}
-        >
+        <select id={name} name={name} value={value} onChange={onChange}>
           {opcoes.map((opcao) => (
             <option key={opcao.valor} value={opcao.valor}>
               {opcao.texto}
@@ -154,6 +149,7 @@ function Campo({
           name={name}
           type={type}
           step={type === "number" ? "any" : undefined}
+          maxLength={500}
           value={value}
           onChange={onChange}
         />
@@ -210,6 +206,21 @@ function Cartao({
 export default function NovoContrato() {
   const [form, setForm] = useState<Formulario>(estadoInicial);
   const [abertos, setAbertos] = useState(cartoesIniciais);
+  
+  const [mensagem, setMensagem] = useState<{
+    tipo: "erro" | "sucesso";
+    texto: string;
+  } | null>(null);
+  const refMensagem = React.useRef<HTMLParagraphElement>(null);
+
+  useEffect(() => {
+    if (mensagem) {
+      refMensagem.current?.scrollIntoView({
+        behavior: "smooth",
+        block: "center",
+      });
+    }
+  }, [mensagem]);
 
   // Lista de prorrogações
   const [prorrogacoes, setProrrogacoes] = useState<Prorrogacao[]>([
@@ -227,6 +238,10 @@ export default function NovoContrato() {
 
 const [gestores, setGestores] = useState<
   { id_pessoa: number; nome: string }[]
+>([]);
+
+const [situacoes, setSituacoes] = useState<
+  { id_situacao_contrato: number; situacao: string }[]
 >([]);
 
 useEffect(() => {
@@ -248,6 +263,15 @@ useEffect(() => {
 
     setFiscais(dadosFiscais || []);
     setGestores(dadosGestores || []);
+    
+    const { data: dadosSituacoes, error: erroSituacoes } = await supabase
+      .from("situacao_contrato")
+      .select("id_situacao_contrato, situacao")
+      .order("situacao");
+
+    if (!erroSituacoes) {
+      setSituacoes(dadosSituacoes || []);
+    }
   }
 
   buscarResponsaveis();
@@ -332,6 +356,7 @@ useEffect(() => {
 
 async function handleSalvar() {
   let etapa = "Iniciando cadastro";
+  setMensagem(null);
 
   try {
     const textoOuNull = (valor: string) =>
@@ -340,7 +365,21 @@ async function handleSalvar() {
     const numeroOuNull = (valor: string) =>
       valor.trim() === "" ? null : Number(valor);
 
-    // 1. CADASTRAR OU ATUALIZAR EMPRESA
+    const linkValido = (valor: string) =>
+      valor.trim() === "" || /^https?:\/\//i.test(valor.trim());
+
+    if (
+      !linkValido(form.link_pasta_gestao) ||
+      !linkValido(form.link_processo_eletronico) ||
+      !linkValido(form.link_pregao_srp)
+    ) {
+      setMensagem({
+        tipo: "erro",
+        texto: "Os links devem começar com http:// ou https://.",
+      });
+      return;
+    }
+
     etapa = "Cadastrando empresa";
 
     const dadosEmpresa = {
@@ -397,7 +436,6 @@ async function handleSalvar() {
       idEmpresa = data.id_empresa;
     }
 
-    // 2. CADASTRAR VERBA
     etapa = "Cadastrando verba";
 
     let idVerba: number | null = null;
@@ -423,7 +461,6 @@ async function handleSalvar() {
       idVerba = data.id_verba;
     }
 
-    // 3. CADASTRAR CONTRATO
     etapa = "Cadastrando contrato";
 
     const dadosContrato = {
@@ -437,10 +474,7 @@ async function handleSalvar() {
       vigencia: numeroOuNull(form.vigencia),
       data_inicio: textoOuNull(form.data_inicio),
       data_fim: textoOuNull(form.data_fim),
-      prorrogavel:
-        form.prorrogavel === ""
-          ? null
-          : form.prorrogavel === "true",
+      prorrogavel: form.prorrogavel === "" ? null : form.prorrogavel === "true",
       prazo_restante: numeroOuNull(form.prazo_restante),
       data_celebracao: textoOuNull(form.data_celebracao),
 
@@ -455,16 +489,16 @@ async function handleSalvar() {
       link_pasta_gestao: textoOuNull(form.link_pasta_gestao),
       link_processo_eletronico: textoOuNull(form.link_processo_eletronico),
       link_pregao_srp: textoOuNull(form.link_pregao_srp),
-// Responsáveis pelo contrato
-    fiscal_titular: textoOuNull(form.fiscal_titular),
-    fiscal_substituto: textoOuNull(form.fiscal_substituto),
-    gestor_titular: textoOuNull(form.gestor_titular),
-    gestor_substituto: textoOuNull(form.gestor_substituto),
+      // Responsáveis pelo contrato
+      fiscal_titular: textoOuNull(form.fiscal_titular),
+      fiscal_substituto: textoOuNull(form.fiscal_substituto),
+      gestor_titular: textoOuNull(form.gestor_titular),
+      gestor_substituto: textoOuNull(form.gestor_substituto),
 
-    // IDs dos responsáveis
-    id_fiscal_titular: numeroOuNull(form.id_fiscal_titular),
-    id_gestor_titular: numeroOuNull(form.id_gestor_titular),
-    id_gestor_substituto: numeroOuNull(form.id_gestor_substituto),
+      // IDs dos responsáveis
+      id_fiscal_titular: numeroOuNull(form.id_fiscal_titular),
+      id_gestor_titular: numeroOuNull(form.id_gestor_titular),
+      id_gestor_substituto: numeroOuNull(form.id_gestor_substituto),
 
       valor_global: numeroOuNull(form.valor_global),
       valor_mensal: numeroOuNull(form.valor_mensal),
@@ -498,8 +532,7 @@ async function handleSalvar() {
     const prorrogacoesPreenchidas = prorrogacoes
       .filter(
         (item) =>
-          item.novo_prazo.trim() !== "" ||
-          item.novo_valor.trim() !== ""
+          item.novo_prazo.trim() !== "" || item.novo_valor.trim() !== "",
       )
       .map((item) => ({
         id_contrato: idContrato,
@@ -520,9 +553,7 @@ async function handleSalvar() {
 
     const pagamentosPreenchidos = pagamentos
       .filter(
-        (item) =>
-          item.descricao.trim() !== "" ||
-          item.valor_pago.trim() !== ""
+        (item) => item.descricao.trim() !== "" || item.valor_pago.trim() !== "",
       )
       .map((item) => ({
         id_contrato: idContrato,
@@ -539,57 +570,43 @@ async function handleSalvar() {
     }
 
     // CADASTRO CONCLUÍDO
-    alert("Contrato cadastrado com sucesso!");
+    setMensagem({
+      tipo: "sucesso",
+      texto: "Contrato cadastrado com sucesso!",
+    });
 
     setForm(estadoInicial);
     setProrrogacoes([{ novo_prazo: "", novo_valor: "" }]);
     setPagamentos([{ descricao: "", valor_pago: "" }]);
+  } catch {
+    console.error("Falha no cadastro do contrato. Etapa:", etapa);
 
-  } catch (error: unknown) {
-    console.error("Etapa que falhou:", etapa);
-    console.error("Erro completo:", error);
-
-    const erro = error as {
-      message?: string;
-      details?: string;
-      hint?: string;
-      code?: string;
-    };
-
-    console.error("Detalhes do erro:", {
-      mensagem: erro?.message,
-      detalhes: erro?.details,
-      dica: erro?.hint,
-      codigo: erro?.code,
+    setMensagem({
+      tipo: "erro",
+      texto:
+        "Não foi possível cadastrar o contrato. Verifique os dados informados e tente novamente.",
     });
-
-    alert(
-      `Erro na etapa: ${etapa}\n\n` +
-      `Mensagem: ${erro?.message || "Sem mensagem"}\n` +
-      `Detalhes: ${erro?.details || "Sem detalhes"}\n` +
-      `Código: ${erro?.code || "Não informado"}`
-    );
   }
+  
 }
 
 
   return (
     <main className={styles.container}>
-     <div className={styles.cabecalho}>
-  <Link href="/inicial" className={styles.botaoVoltar}>
-    <ArrowLeftIcon size={22} />
-  </Link>
+      <div className={styles.cabecalho}>
+        <Link href="/inicial" className={styles.botaoVoltar}>
+          <ArrowLeftIcon size={22} />
+        </Link>
 
-  <div className={styles.areaTitulo}>
-    <h2>Novo Contrato</h2>
-    <h4 className={styles.subtitulo}>
-      Preencha as informações do novo contrato
-    </h4>
-  </div>
-</div>
+        <div className={styles.areaTitulo}>
+          <h2>Novo Contrato</h2>
+          <h4 className={styles.subtitulo}>
+            Preencha as informações do novo contrato
+          </h4>
+        </div>
+      </div>
 
       <div className={styles.gradeCartoes}>
-
         {/* IDENTIFICAÇÃO DO CONTRATO */}
         <Cartao
           titulo="Identificação do Contrato"
@@ -599,8 +616,14 @@ async function handleSalvar() {
           <div className={styles.grupoCampos}>
             <Campo label="Nome da Contratada" {...campo("nome_contratada")} />
             <Campo label="Objeto do Contrato" {...campo("objeto_contrato")} />
-            <Campo label="Identificador do Contrato" {...campo("identificador_contrato")} />
-            <Campo label="Representante Legal" {...campo("representante_legal")} />
+            <Campo
+              label="Identificador do Contrato"
+              {...campo("identificador_contrato")}
+            />
+            <Campo
+              label="Representante Legal"
+              {...campo("representante_legal")}
+            />
 
             <Campo
               label="Vigência (meses)"
@@ -608,7 +631,11 @@ async function handleSalvar() {
               {...campo("vigencia")}
             />
 
-            <Campo label="Data de Início" type="date" {...campo("data_inicio")} />
+            <Campo
+              label="Data de Início"
+              type="date"
+              {...campo("data_inicio")}
+            />
             <Campo label="Data de Fim" type="date" {...campo("data_fim")} />
 
             <Campo
@@ -646,7 +673,10 @@ async function handleSalvar() {
             <Campo label="E-mail" type="email" {...campo("email_empresa")} />
             <Campo label="Telefone" type="tel" {...campo("telefone")} />
             <Campo label="Endereço" {...campo("endereco_empresa")} />
-            <Campo label="Natureza do Contrato" {...campo("natureza_contrato")} />
+            <Campo
+              label="Natureza do Contrato"
+              {...campo("natureza_contrato")}
+            />
           </div>
         </Cartao>
 
@@ -660,6 +690,13 @@ async function handleSalvar() {
             <Campo
               label="Situação do Contrato"
               {...campo("id_situacao_contrato")}
+              opcoes={[
+                { valor: "", texto: "Selecione uma situação" },
+                ...situacoes.map((item) => ({
+                  valor: String(item.id_situacao_contrato),
+                  texto: item.situacao,
+                })),
+              ]}
             />
             <Campo label="Situação no Gov" {...campo("situacao_gov")} />
             <Campo
@@ -676,11 +713,17 @@ async function handleSalvar() {
           {...cartao("processos")}
         >
           <div className={styles.grupoCampos}>
-            <Campo label="Nº Processo de Celebração" {...campo("numero_processo_celebracao")} />
+            <Campo
+              label="Nº Processo de Celebração"
+              {...campo("numero_processo_celebracao")}
+            />
             <Campo label="Nota de Empenho" {...campo("nota_empenho")} />
             <Campo label="Dados da Licitação" {...campo("dados_licitacao")} />
             <Campo label="Processo de Gestão" {...campo("processo_gestao")} />
-            <Campo label="Portaria de Fiscalização" {...campo("portaria_fiscalizacao")} />
+            <Campo
+              label="Portaria de Fiscalização"
+              {...campo("portaria_fiscalizacao")}
+            />
 
             <Campo
               label="Link da Pasta de Gestão"
@@ -721,10 +764,7 @@ async function handleSalvar() {
               ]}
             />
 
-            <Campo
-              label="Fiscal Substituto"
-              {...campo("fiscal_substituto")}
-            />
+            <Campo label="Fiscal Substituto" {...campo("fiscal_substituto")} />
 
             <Campo
               label="Gestor Titular"
@@ -752,7 +792,6 @@ async function handleSalvar() {
           </div>
         </Cartao>
 
-
         {/* VALORES E ORÇAMENTO */}
         <Cartao
           titulo="Valores e Orçamento"
@@ -760,14 +799,25 @@ async function handleSalvar() {
           {...cartao("valores")}
         >
           <div className={styles.grupoCampos}>
-            <Campo label="Valor Global" type="number" {...campo("valor_global")} />
-            <Campo label="Valor Mensal" type="number" {...campo("valor_mensal")} />
+            <Campo
+              label="Valor Global"
+              type="number"
+              {...campo("valor_global")}
+            />
+            <Campo
+              label="Valor Mensal"
+              type="number"
+              {...campo("valor_mensal")}
+            />
             <Campo label="Fonte de Recurso" {...campo("fonte_recurso")} />
             <Campo label="Natureza da Despesa" {...campo("natureza_despesa")} />
             <Campo label="Número do Evento" {...campo("numero_evento")} />
             <Campo label="UASG" {...campo("uasg")} />
             <Campo label="Plano Interno" {...campo("plano_interno")} />
-            <Campo label="Programa de Trabalho" {...campo("programa_trabalho")} />
+            <Campo
+              label="Programa de Trabalho"
+              {...campo("programa_trabalho")}
+            />
             <Campo label="Conta Vinculada" {...campo("conta_vinculada")} />
           </div>
         </Cartao>
@@ -833,7 +883,7 @@ async function handleSalvar() {
                   className={styles.botaoRemover}
                   onClick={() =>
                     setProrrogacoes((anterior) =>
-                      anterior.filter((_, i) => i !== index)
+                      anterior.filter((_, i) => i !== index),
                     )
                   }
                 >
@@ -860,38 +910,38 @@ async function handleSalvar() {
         </Cartao>
 
         {/* PAGAMENTOS */}
-<Cartao
-  titulo="Pagamentos"
-  icone={<CurrencyDollarIcon size={25} />}
-  {...cartao("pagamentos")}
->
-  <div className={styles.listaRelacionados}>
-    {pagamentos.map((item, index) => (
-      <div key={index} className={styles.itemPagamento}>
-        <div className={styles.grupoCampos}>
-          <Campo
-            label="Descrição"
-            name={`descricao_pagamento_${index}`}
-            value={item.descricao}
-            onChange={(e) =>
-              atualizarPagamento(index, "descricao", e.target.value)
-            }
-          />
+        <Cartao
+          titulo="Pagamentos"
+          icone={<CurrencyDollarIcon size={25} />}
+          {...cartao("pagamentos")}
+        >
+          <div className={styles.listaRelacionados}>
+            {pagamentos.map((item, index) => (
+              <div key={index} className={styles.itemPagamento}>
+                <div className={styles.grupoCampos}>
+                  <Campo
+                    label="Descrição"
+                    name={`descricao_pagamento_${index}`}
+                    value={item.descricao}
+                    onChange={(e) =>
+                      atualizarPagamento(index, "descricao", e.target.value)
+                    }
+                  />
 
-          <Campo
-            label="Valor pago"
-            name={`valor_pago_${index}`}
-            value={item.valor_pago}
-            type="number"
-            onChange={(e) =>
-              atualizarPagamento(index, "valor_pago", e.target.value)
-            }
-          />
-        </div>
-      </div>
-    ))}
-  </div>
-</Cartao>
+                  <Campo
+                    label="Valor pago"
+                    name={`valor_pago_${index}`}
+                    value={item.valor_pago}
+                    type="number"
+                    onChange={(e) =>
+                      atualizarPagamento(index, "valor_pago", e.target.value)
+                    }
+                  />
+                </div>
+              </div>
+            ))}
+          </div>
+        </Cartao>
 
         {/* REPRESENTANTE LEGAL */}
         <Cartao
@@ -906,7 +956,23 @@ async function handleSalvar() {
             <Campo label="Endereço Postal" {...campo("endereco_postal")} />
           </div>
         </Cartao>
-
+        {mensagem && (
+          <p
+            ref={refMensagem}
+            role="status"
+            style={{
+              gridColumn: "1 / -1",
+              margin: 0,
+              padding: "10px 12px",
+              borderRadius: "8px",
+              fontSize: "14px",
+              background: mensagem.tipo === "erro" ? "#FCE8E6" : "#E3F4E9",
+              color: mensagem.tipo === "erro" ? "#B42318" : "#16834A",
+            }}
+          >
+            {mensagem.texto}
+          </p>
+        )}
         {/* BOTÃO SALVAR */}
         <button
           type="button"

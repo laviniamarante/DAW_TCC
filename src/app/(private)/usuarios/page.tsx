@@ -9,6 +9,7 @@ import {
 } from "@phosphor-icons/react";
 import { supabase } from "@/lib/supabase";
 import estilos from "./page.module.css";
+import { REGRAS_SENHA, validarSenha } from "@/lib/validarSenha";
 
 interface Usuario {
   id_pessoa: number;
@@ -183,6 +184,12 @@ function SelecaoPerfil({
     try {
       setErro("");
 
+      const pendencias = validarSenha(senha);
+      if (pendencias.length > 0) {
+        setErro(`A senha não atende à política: ${pendencias.join(", ")}.`);
+        return;
+      }
+
       const token = await obterToken();
 
       const resposta = await fetch("/api/usuarios", {
@@ -300,9 +307,7 @@ function SelecaoPerfil({
       <section className={estilos.areaUsuarios}>
         <div className={estilos.topoLista}>
           <div>
-            <h3 className={estilos.tituloLista}>
-              Usuários cadastrados
-            </h3>
+            <h3 className={estilos.tituloLista}>Usuários cadastrados</h3>
             <p className={estilos.descricaoLista}>
               {usuarios.length} usuários registrados
             </p>
@@ -320,11 +325,7 @@ function SelecaoPerfil({
         </div>
 
         <div className={estilos.tabelaContainer}>
-          {erro && (
-            <p style={{ color: "red", marginBottom: "12px" }}>
-              {erro}
-            </p>
-          )}
+          {erro && <p style={{ color: "red", marginBottom: "12px" }}>{erro}</p>}
 
           {carregando ? (
             <p>Carregando usuários...</p>
@@ -388,15 +389,9 @@ function SelecaoPerfil({
                                 ? "not-allowed"
                                 : "pointer",
                             opacity:
-                              alterandoId === usuario.id_pessoa
-                                ? 0.6
-                                : 1,
-                            background: usuario.ativo
-                              ? "#FCE8E6"
-                              : "#E3F4E9",
-                            color: usuario.ativo
-                              ? "#B42318"
-                              : "#16834A",
+                              alterandoId === usuario.id_pessoa ? 0.6 : 1,
+                            background: usuario.ativo ? "#FCE8E6" : "#E3F4E9",
+                            color: usuario.ativo ? "#B42318" : "#16834A",
                             fontWeight: 600,
                           }}
                         >
@@ -441,10 +436,7 @@ function SelecaoPerfil({
               </button>
             </div>
 
-            <form
-              className={estilos.formulario}
-              onSubmit={cadastrarUsuario}
-            >
+            <form className={estilos.formulario} onSubmit={cadastrarUsuario}>
               <div className={estilos.campoFormulario}>
                 <label htmlFor="nome">Nome completo</label>
                 <input
@@ -469,10 +461,7 @@ function SelecaoPerfil({
                 />
               </div>
 
-                <SelecaoPerfil
-                  perfil={perfil}
-                  setPerfil={setPerfil}
-                />
+              <SelecaoPerfil perfil={perfil} setPerfil={setPerfil} />
 
               <div className={estilos.campoFormulario}>
                 <label htmlFor="senha">Senha</label>
@@ -482,9 +471,28 @@ function SelecaoPerfil({
                   placeholder="Digite a senha de acesso"
                   value={senha}
                   onChange={(e) => setSenha(e.target.value)}
-                  minLength={6}
+                  minLength={12}
                   required
                 />
+                <ul
+                  style={{
+                    listStyle: "none",
+                    padding: 0,
+                    margin: "8px 0 0",
+                    fontSize: "0.85rem",
+                  }}
+                >
+                  {REGRAS_SENHA.map((regra) => (
+                    <li
+                      key={regra.texto}
+                      style={{
+                        color: regra.valida(senha) ? "#16834A" : "#888",
+                      }}
+                    >
+                      {regra.valida(senha) ? "✓" : "○"} {regra.texto}
+                    </li>
+                  ))}
+                </ul>
               </div>
 
               <div className={estilos.botoesModal}>
@@ -496,10 +504,7 @@ function SelecaoPerfil({
                   Cancelar
                 </button>
 
-                <button
-                  type="submit"
-                  className={estilos.botaoSalvar}
-                >
+                <button type="submit" className={estilos.botaoSalvar}>
                   Cadastrar
                 </button>
               </div>

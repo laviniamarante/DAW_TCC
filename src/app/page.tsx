@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { MdOutlineAttachEmail, MdInfoOutline } from "react-icons/md";
 import Image from "next/image";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 
 import styles from "./page.module.css";
@@ -147,7 +148,7 @@ export default function Home() {
                   Lembrar-me
                 </label>
 
-                <a href="#" className={styles.forgotPassword}>
+                <a href="esqueci-senha" className={styles.forgotPassword}>
                   Esqueci minha senha
                 </a>
               </div>

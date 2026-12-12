@@ -1,6 +1,7 @@
 
 import { createClient } from "@supabase/supabase-js";
 import { NextResponse } from "next/server";
+import { validarSenha } from "@/lib/validarSenha";
 
 async function verificarGestor(req: Request) {
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!;
@@ -95,22 +96,7 @@ export async function POST(req: Request) {
 
     if ("erro" in resultado) return resultado.erro;
 
-    const { nome, email, senha, perfil } = await req.json();
-
-    if (
-  typeof nome !== "string" ||
-  typeof email !== "string" ||
-  typeof senha !== "string" ||
-  !nome.trim() ||
-  !email.trim() ||
-  senha.length < 6 ||
-  !["fiscal", "diretor"].includes(perfil)
-) {
-  return NextResponse.json(
-    { erro: "Dados inválidos para cadastro." },
-    { status: 400 }
-  );
-}
+       const { nome, email, senha, perfil } = await req.json();
 
     if (
       typeof nome !== "string" ||
@@ -118,7 +104,7 @@ export async function POST(req: Request) {
       typeof senha !== "string" ||
       !nome.trim() ||
       !email.trim() ||
-      senha.length < 6
+      !["fiscal", "diretor"].includes(perfil)
     ) {
       return NextResponse.json(
         { erro: "Dados inválidos para cadastro." },
@@ -126,6 +112,16 @@ export async function POST(req: Request) {
       );
     }
 
+    const pendenciasSenha = validarSenha(senha);
+
+    if (pendenciasSenha.length > 0) {
+      return NextResponse.json(
+        {
+          erro: `A senha não atende à política: ${pendenciasSenha.join(", ")}.`,
+        },
+        { status: 400 }
+      );
+    }
     const { data: novoAuth, error: erroCadastro } =
       await resultado.supabaseAdmin.auth.admin.createUser({
         email: email.trim(),
